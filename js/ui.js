@@ -131,3 +131,8 @@ export function countdownHTML(b, { big = false } = {}) {
   </div>`;
 }
 const store_today = () => new Date().toISOString().slice(0, 10);
+
+// romance.io has no API and blocks automated reading, so this opens the book's page there for you
+// to read the steam rating and tap the flames here. The leading backslash tells DuckDuckGo to go
+// straight to its first result, limited to romance.io's book pages.
+export const romanceIoHref = (b) => `https://duckduckgo.com/?q=${encodeURIComponent(`\\site:romance.io/books ${b.title} ${b.authors[0] || ''}`.trim())}`;

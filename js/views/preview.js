@@ -2,7 +2,7 @@
 import { workDetails, workRatings } from '../api.js';
 import { findByKey, isUnlocked } from '../store.js';
 import { TROPES, TROPE_SUBJECTS } from '../data.js';
-import { esc, coverHTML, openSheet, starsInline, fmtDate } from '../ui.js';
+import { esc, coverHTML, openSheet, starsInline, fmtDate, romanceIoHref } from '../ui.js';
 import { resultCache } from './add.js';
 import { seriesCountLabel } from './series.js';
 
@@ -79,6 +79,7 @@ export function openPreview(key) {
       </div>
     </div>
     <div data-preview-actions="${esc(key)}">${actionsHTML(key)}</div>
+    <a class="btn btn-block" href="${esc(romanceIoHref(r))}" target="_blank" rel="noopener noreferrer">Check spice on romance.io ↗</a>
     <div data-preview-body><div class="center" style="padding:24px"><span class="loader"></span></div></div>
   </div>`);
 

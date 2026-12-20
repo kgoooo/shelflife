@@ -1,6 +1,6 @@
 import { getVisibleBook, getState, isUnlocked } from '../store.js';
 import { STATUSES, SPICE, MOODS, PACES, FORMATS, SEVERITY, TROPE_GROUPS, WARNINGS } from '../data.js';
-import { esc, icons, coverHTML, starSvg, flameSvg, countdownHTML } from '../ui.js';
+import { esc, icons, coverHTML, starSvg, flameSvg, countdownHTML, romanceIoHref } from '../ui.js';
 import { ensureSeries, seriesHref, seriesCard } from './series.js';
 import { ensureCover } from '../covers.js';
 import { hardcoverConnected } from '../hardcover.js';
@@ -32,11 +32,6 @@ function spiceControl(b) {
   return `<div class="rate" style="flex-wrap:wrap">${out}</div>
     <div class="small muted" style="margin-top:6px">${s ? `<b style="color:var(--text)">${s.label}</b> · ${s.blurb}` : 'Not rated yet'}</div>`;
 }
-
-// romance.io has no API and blocks automated reading, so this opens the book's page there for you
-// to read the steam rating and tap the flames here. The leading backslash tells DuckDuckGo to go
-// straight to its first result, limited to romance.io's book pages.
-const romanceIoHref = (b) => `https://duckduckgo.com/?q=${encodeURIComponent(`\\site:romance.io/books ${b.title} ${b.authors[0] || ''}`.trim())}`;
 
 function warningChips(b) {
   const rank = (s) => (s === 4 ? 1.5 : s);                     // graphic, moderate, unrated, minor
