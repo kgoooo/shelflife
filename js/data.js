@@ -52,8 +52,8 @@ export const WARNINGS = [
   'Animal death', 'Bullying', 'Homophobia', 'Racism', 'Misogyny', 'War', 'Gun violence',
 ];
 
-// 1 = minor, 2 = moderate, 3 = graphic
-export const SEVERITY = ['', 'minor', 'moderate', 'graphic'];
+// 1 = minor, 2 = moderate, 3 = graphic, 4 = listed by Hardcover readers, level not known
+export const SEVERITY = ['', 'minor', 'moderate', 'graphic', 'unrated'];
 
 export const MOODS = [
   'Romantic', 'Steamy', 'Emotional', 'Angsty', 'Funny', 'Lighthearted', 'Cozy', 'Hopeful', 'Dark',

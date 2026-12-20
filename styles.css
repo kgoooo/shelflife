@@ -340,6 +340,7 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px
 .chip.on { background: var(--surface-3); color: var(--text); border-color: var(--light); }
 .chip.trope.on { background: var(--rose-dim); border-color: var(--rose); color: #ecd9d5; }
 .chip.mood.on { background: var(--sage-dim); border-color: var(--sage); color: #dfe7dc; }
+.chip.warn-4 { background: var(--surface-2); border-color: var(--muted); color: var(--text); }
 .chip.warn-1 { background: rgba(167,162,127,.14); border-color: var(--warn-1); color: #e3e0c8; }
 .chip.warn-2 { background: rgba(185,146,106,.16); border-color: var(--warn-2); color: #ecd9c4; }
 .chip.warn-3 { background: rgba(185,119,111,.18); border-color: var(--warn-3); color: #f0d3cf; }

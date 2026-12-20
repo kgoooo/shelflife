@@ -133,28 +133,36 @@ const pickAuthors = (b) => {
 };
 const pickCover = (img) => (typeof img === 'string' ? img : img?.url) || null;
 
-// Find a book on Hardcover and its featured series (name, position, id).
-export async function hcSeriesFor(title, author, { sameBook }) {
+async function findBookDoc(title, author, sameBook) {
   const data = await hcQuery(
     'query FindBook($q: String!) { search(query: $q, query_type: "Book", per_page: 8, page: 1) { results } }',
     { q: `${title} ${author || ''}`.trim() },
   );
-  const hits = data?.search?.results?.hits || [];
-  for (const h of hits) {
-    const d = h.document || h;
-    const authors = d.author_names || pickAuthors(d);
-    if (!sameBook({ title: d.title, authors }, { title, authors: [author] })) continue;
-    const fs = d.featured_series || {};
-    const series = fs.series || fs;
-    const name = series?.name || d.series_names?.[0];
-    const id = series?.id ?? fs.series_id;
-    const pos = d.featured_series_position ?? fs.position ?? fs.details;
-    if (!name) return null;                                    // found the book; it isn't in a series
-    let seriesId = id;
-    if (seriesId == null) seriesId = await hcSeriesIdByName(name, author);
-    return { seriesKey: seriesId != null ? `hc:${seriesId}` : null, series: name, seriesNum: pos != null ? String(pos) : '', hcBookId: d.id };
-  }
-  return undefined;                                            // Hardcover doesn't have this book
+  return (data?.search?.results?.hits || []).map((h) => h.document || h)
+    .find((d) => sameBook({ title: d.title, authors: d.author_names || pickAuthors(d) }, { title, authors: [author] }));
+}
+
+// Reader-added labels for a book: top genres, moods, tags and content warnings (up to 5 of each).
+// Hardcover doesn't give a spice score or say how severe a warning is. null = book not found.
+export async function hcTagsFor(title, author, { sameBook }) {
+  const d = await findBookDoc(title, author, sameBook);
+  if (!d) return null;
+  const names = (list) => (Array.isArray(list) ? list : [])
+    .map((x) => String(typeof x === 'string' ? x : x?.tag || x?.name || '').trim()).filter(Boolean);
+  return { genres: names(d.genres), moods: names(d.moods), tags: names(d.tags), warnings: names(d.content_warnings) };
+}
+
+// Find a book on Hardcover and its featured series (name, position, id).
+export async function hcSeriesFor(title, author, { sameBook }) {
+  const d = await findBookDoc(title, author, sameBook);
+  if (!d) return undefined;                                    // Hardcover doesn't have this book
+  const fs = d.featured_series || {};
+  const series = fs.series || fs;
+  const name = series?.name || d.series_names?.[0];
+  const pos = d.featured_series_position ?? fs.position ?? fs.details;
+  if (!name) return null;                                      // found the book; it isn't in a series
+  const seriesId = series?.id ?? fs.series_id ?? await hcSeriesIdByName(name, author);
+  return { seriesKey: seriesId != null ? `hc:${seriesId}` : null, series: name, seriesNum: pos != null ? String(pos) : '', hcBookId: d.id };
 }
 
 async function hcSeriesIdByName(name, author) {
@@ -222,7 +230,9 @@ export async function testHardcover({ sameBook }) {
       const m = await hcSeriesMembers(r.seriesKey.slice(3));
       count = m.items.length ? ` · ${m.items.length} books listed` : '';
     }
-    return { ok: true, message: `Working: Bonded by Thorns is book ${r.seriesNum || '?'} of ${r.series}${count}.` };
+    const t = await hcTagsFor('Bonded by Thorns', 'Elizabeth Helen', { sameBook });
+    const list = (label, a) => ` ${label}: ${a?.length ? a.join(', ') : 'none'}.`;
+    return { ok: true, message: `Working: Bonded by Thorns is book ${r.seriesNum || '?'} of ${r.series}${count}.${list('Tags', t?.tags)}${list('Moods', t?.moods)}${list('Content warnings', t?.warnings)}` };
   } catch (e) {
     return { ok: false, message: e.message || 'Couldn\'t reach Hardcover.' };
   }

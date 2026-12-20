@@ -8,10 +8,29 @@ import { openPreview, getDetails, refreshPreviewActions } from './views/preview.
 import { sampleLibrary } from './sample.js';
 import { openCoverPicker, setCover } from './covers.js';
 import { testGoogleKey, seriesFromTitle, stripSeriesSuffix, sameBook } from './api.js';
-import { connectHardcover, disconnectHardcover, testHardcover } from './hardcover.js';
+import { connectHardcover, disconnectHardcover, testHardcover, hardcoverConnected, hcTagsFor } from './hardcover.js';
 import { applySuggestions, undoSuggestions } from './autotag.js';
+import { WARNINGS } from './data.js';
 
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+// Fill in tags for a book from Hardcover's readers (when connected), its blurb and its genres.
+// Returns how many were added, and whether Hardcover couldn't be reached.
+async function suggestFor(id, extra = {}) {
+  const book = store.getBook(id);
+  if (!book) return { count: 0 };
+  let hardcover = null, failed = false;
+  if (hardcoverConnected()) {
+    try { hardcover = await hcTagsFor(book.title, book.authors[0], { sameBook }); } catch { failed = true; }
+  }
+  const fresh = store.getBook(id);                             // may have changed while we waited
+  const sug = fresh && applySuggestions(fresh, { ...extra, hardcover });
+  if (!sug) return { count: 0, failed };
+  // Warnings in Hardcover's own words join your custom list, so the picker can edit or remove them.
+  sug.patch.suggested.warnings.filter((w) => !WARNINGS.includes(w)).forEach((w) => store.addCustom('warning', w));
+  store.updateBook(id, sug.patch);
+  return { count: sug.count, failed };
+}
 
 async function addFromResult(key, status) {
   const r = resultCache.get(key);
@@ -27,10 +46,7 @@ async function addFromResult(key, status) {
   if (extra.description && !b.description) patch.description = extra.description;
   if (!b.subjects.length && extra.subjects?.length) patch.subjects = extra.subjects.slice(0, 25);
   if (Object.keys(patch).length) store.updateBook(b.id, patch);
-  // Pre-fill tropes, moods, pace and stated content warnings from the blurb and genres.
-  const fresh = store.getBook(b.id);
-  const sug = fresh && applySuggestions(fresh, { description: extra.description, subjects: [...(extra.subjects || []), ...(r.subjects || [])] });
-  if (sug) store.updateBook(b.id, sug.patch);
+  await suggestFor(b.id, { description: extra.description, subjects: [...(extra.subjects || []), ...(r.subjects || [])] });
 }
 
 // Refresh an open picker sheet in place, keeping its search text.
@@ -203,12 +219,14 @@ export function handleAction(e) {
       break;
     }
     case 'remove-google-key': store.setGoogleKey(''); toast('Google Books key removed'); break;
-    case 'suggest-tags': {
-      const sug = applySuggestions(b);
-      if (sug) { store.updateBook(id, sug.patch); toast(`Suggested ${sug.count} tag${sug.count === 1 ? '' : 's'}`); }
-      else toast('Nothing new to suggest from the description');
+    case 'suggest-tags':
+      el.disabled = true;
+      suggestFor(id).then(({ count, failed }) => {
+        el.disabled = false;
+        const note = failed ? ' (couldn\'t reach Hardcover)' : '';
+        toast(count ? `Suggested ${count} tag${count === 1 ? '' : 's'}${note}` : `Nothing new to suggest${note}`);
+      });
       break;
-    }
     case 'keep-suggestions': store.updateBook(id, { suggested: null }); break;
     case 'undo-suggestions': store.updateBook(id, undoSuggestions(b)); toast('Suggestions removed'); break;
     case 'dismiss-suggestion': {

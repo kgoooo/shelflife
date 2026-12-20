@@ -3,6 +3,7 @@ import { STATUSES, SPICE, MOODS, PACES, FORMATS, SEVERITY, TROPE_GROUPS, WARNING
 import { esc, icons, coverHTML, starSvg, flameSvg, countdownHTML } from '../ui.js';
 import { ensureSeries, seriesHref, seriesCard } from './series.js';
 import { ensureCover } from '../covers.js';
+import { hardcoverConnected } from '../hardcover.js';
 
 export function bookPage(id) {
   const b = getVisibleBook(id);
@@ -32,8 +33,14 @@ function spiceControl(b) {
     <div class="small muted" style="margin-top:6px">${s ? `<b style="color:var(--text)">${s.label}</b> · ${s.blurb}` : 'Not rated yet'}</div>`;
 }
 
+// romance.io has no API and blocks automated reading, so this opens the book's page there for you
+// to read the steam rating and tap the flames here. The leading backslash tells DuckDuckGo to go
+// straight to its first result, limited to romance.io's book pages.
+const romanceIoHref = (b) => `https://duckduckgo.com/?q=${encodeURIComponent(`\\site:romance.io/books ${b.title} ${b.authors[0] || ''}`.trim())}`;
+
 function warningChips(b) {
-  const entries = Object.entries(b.warnings || {}).sort((x, y) => y[1] - x[1]);
+  const rank = (s) => (s === 4 ? 1.5 : s);                     // graphic, moderate, unrated, minor
+  const entries = Object.entries(b.warnings || {}).sort((x, y) => rank(y[1]) - rank(x[1]));
   if (!entries.length) return '<p class="small faint" style="margin:0">None added.</p>';
   return `<div class="row-wrap">${entries.map(([w, s]) => `<span class="chip warn-${s}" style="cursor:default">${esc(w)} <span class="sev">${SEVERITY[s]}</span></span>`).join('')}</div>`;
 }
@@ -50,7 +57,7 @@ function suggestionNote(b) {
   if (!parts.length) return '';
   return `<div class="suggest-note">
     <div class="row" style="gap:8px;align-items:flex-start">${icons.sparkle}
-      <p class="small" style="margin:0">Filled in ${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')} from the book's description and genres. Double-check them; spice is up to you.</p>
+      <p class="small" style="margin:0">Filled in ${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')} from ${a.hardcover ? 'Hardcover readers and the book\'s description' : 'the book\'s description and genres'}. Double-check them; spice is up to you.${a.hardcover && a.warnings?.length ? ' Warnings marked “unrated” have no severity yet: tap Edit to set one.' : ''}</p>
     </div>
     <div class="row" style="justify-content:flex-end;gap:6px">
       <button class="btn btn-sm btn-ghost" style="padding:0 12px" data-action="undo-suggestions" data-id="${b.id}">Undo</button>
@@ -116,11 +123,11 @@ export function bookDetail(b, backHref) {
 
     ${suggestionNote(b)}
 
-    <section class="detail-section"><h3>Spice level</h3>${spiceControl(b)}</section>
+    <section class="detail-section"><h3>Spice level <a class="btn btn-sm btn-ghost" style="padding:0 10px;text-transform:none;letter-spacing:0" href="${esc(romanceIoHref(b))}" target="_blank" rel="noopener noreferrer">Check romance.io ↗</a></h3>${spiceControl(b)}</section>
 
     <section class="detail-section">
       <h3>Tropes <span class="row" style="gap:4px">
-        ${b.description && !b.suggested ? `<button class="btn btn-sm btn-ghost" data-action="suggest-tags" data-id="${b.id}" style="padding:0 10px">${icons.sparkle} Suggest</button>` : ''}
+        ${(b.description || hardcoverConnected()) && !b.suggested ? `<button class="btn btn-sm btn-ghost" data-action="suggest-tags" data-id="${b.id}" style="padding:0 10px">${icons.sparkle} Suggest</button>` : ''}
         <button class="btn btn-sm btn-ghost" data-action="pick-tropes" data-id="${b.id}" style="padding:0 10px">${b.tropes.length ? 'Edit' : '+ Add'}</button>
       </span></h3>
       ${b.tropes.length ? `<div class="row-wrap">${b.tropes.map((t) => `<span class="chip trope on" style="cursor:default">${esc(t)}</span>`).join('')}</div>` : '<p class="small faint" style="margin:0">Enemies to lovers? Only one bed? Tag it.</p>'}

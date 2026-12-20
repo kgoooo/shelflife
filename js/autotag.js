@@ -2,7 +2,7 @@
 // None of the book sources (Google, Apple, Open Library) list tropes or moods directly, so this
 // looks for the phrases blurbs and genre labels tend to use. Suggestions are always shown as
 // such on the book page so you can undo them; spice is never guessed.
-import { WARNINGS } from './data.js';
+import { WARNINGS, TROPES, MOODS } from './data.js';
 
 const T = (pattern) => new RegExp(pattern, 'i');
 
@@ -144,18 +144,70 @@ export function suggestTags({ description = '', subjects = [] } = {}) {
   return { tropes: tropes.slice(0, 10), moods, pace, warnings };
 }
 
-// Add suggestions to a book without overwriting anything you've already set.
+// Hardcover's wording -> ours. Only clear equivalents: anything else keeps Hardcover's own words,
+// because a content warning should never be dropped or turned into a different one.
+const key = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+const WARNING_ALIASES = {
+  'Sexual content': ['explicit sexual content', 'sex', 'sex scenes', 'explicit sex'],
+  'Sexual assault': ['rape', 'sexual violence', 'sexual abuse'],
+  'Dubious consent': ['dub-con', 'dubcon'],
+  'Death of a loved one': ['death of parent', 'death of a parent', 'child death', 'death of a child'],
+  Cheating: ['infidelity', 'adultery'],
+  'Domestic abuse': ['domestic violence'],
+  'Drug use': ['drug abuse', 'drugs'],
+  Alcoholism: ['alcohol abuse'],
+  Suicide: ['suicide attempt'],
+  'Suicidal ideation': ['suicidal thoughts'],
+  'Pregnancy loss': ['miscarriage'],
+  'Panic attacks': ['panic attacks/disorders', 'panic attack'],
+  'Medical trauma': ['medical content'],
+  Misogyny: ['sexism'],
+  Bullying: ['harassment'],
+  'Animal death': ['death of an animal'],
+  Kidnapping: ['abduction'],
+};
+const WARNING_BY_KEY = Object.fromEntries([
+  ...Object.entries(WARNING_ALIASES).flatMap(([w, list]) => list.map((a) => [key(a), w])),
+  ...WARNINGS.map((w) => [key(w), w]),
+]);
+const TROPE_BY_KEY = Object.fromEntries(TROPES.map((t) => [key(t), t]));
+const MOOD_BY_KEY = Object.fromEntries(MOODS.map((m) => [key(m), m]));
+
+export function fromHardcover(h) {
+  if (!h) return null;
+  const pick = (list, map) => [...new Set(list.map((x) => map[key(x)]).filter(Boolean))];
+  const all = [...h.tags, ...h.genres, ...h.moods];
+  const paced = all.map((x) => x.match(/^(slow|medium|fast)[\s-]?paced$/i)?.[1]).find(Boolean);
+  return {
+    labels: [...h.genres, ...h.tags],
+    tropes: pick([...h.tags, ...h.genres], TROPE_BY_KEY),
+    moods: pick([...h.moods, ...h.tags], MOOD_BY_KEY),
+    pace: paced ? paced[0].toUpperCase() + paced.slice(1).toLowerCase() : null,
+    warnings: [...new Set(h.warnings.map((w) => WARNING_BY_KEY[key(w)] || w[0].toUpperCase() + w.slice(1)))],
+  };
+}
+
+// Add suggestions to a book without overwriting anything you've already set. Pass `hardcover`
+// (from hcTagsFor) to use what its readers added; its moods and pace beat guesses from the blurb.
 // Returns the patch to save plus a record of what was added, so it can be undone.
 export function applySuggestions(book, extra = {}) {
+  const hc = fromHardcover(extra.hardcover);
   const s = suggestTags({
     description: extra.description || book.description || '',
-    subjects: [...(book.subjects || []), ...(extra.subjects || [])],
+    subjects: [...(book.subjects || []), ...(extra.subjects || []), ...(hc?.labels || [])],
   });
+  if (hc) {
+    s.tropes = [...new Set([...hc.tropes, ...s.tropes])].slice(0, 12);
+    if (hc.moods.length) s.moods = hc.moods;
+    s.pace = hc.pace || s.pace;
+    hc.warnings.forEach((w) => { s.warnings[w] ||= 4; });      // listed, severity not known
+  }
   const added = {
     tropes: s.tropes.filter((t) => !book.tropes.includes(t)),
     moods: s.moods.filter((m) => !book.moods.includes(m)),
     pace: !book.pace && s.pace ? s.pace : null,
     warnings: Object.keys(s.warnings).filter((w) => !book.warnings[w]),
+    hardcover: !!hc && (hc.labels.length + hc.moods.length + hc.warnings.length > 0),
   };
   const count = added.tropes.length + added.moods.length + (added.pace ? 1 : 0) + added.warnings.length;
   if (!count) return null;
