@@ -5,7 +5,7 @@ import { tile, emptyLibrary } from './home.js';
 import { bookDetail } from './book.js';
 
 // Filters survive re-renders within the session.
-export const libFilters = { q: '', sort: 'recent', spice: 'any', trope: '' };
+export const libFilters = { q: '', sort: 'recent', spice: 'any', trope: '', year: 'any' };
 
 const sorters = {
   recent: (a, b) => (b.dateFinished || b.dateStarted || b.dateAdded || '').localeCompare(a.dateFinished || a.dateStarted || a.dateAdded || ''),
@@ -24,10 +24,14 @@ export function libraryView(status, selectedId) {
   const f = libFilters;
   const q = f.q.trim().toLowerCase();
   if (status === 'private' && !isUnlocked()) status = 'reading';
-  let list = all.filter((b) => status === 'all' || (status === 'private' ? b.private : b.status === status));
+  const shelf = { all: () => true, private: (b) => b.private, favorites: (b) => b.favorite };
+  let list = all.filter(shelf[status] || ((b) => b.status === status));
   if (q) list = list.filter((b) => (b.title + ' ' + b.authors.join(' ') + ' ' + b.series + ' ' + b.tropes.join(' ')).toLowerCase().includes(q));
   if (f.spice !== 'any') list = list.filter((b) => b.spice != null && (f.spice === '0' ? b.spice === 0 : b.spice >= +f.spice));
   if (f.trope) list = list.filter((b) => b.tropes.includes(f.trope));
+  // Read shelf only: the year you finished each book ('none' = no finish date recorded).
+  const readYears = status === 'read' ? yearsFinished(list) : [];
+  if (status === 'read' && f.year !== 'any') list = list.filter((b) => (b.dateFinished ? b.dateFinished.slice(0, 4) : 'none') === f.year);
   list = status === 'upcoming'
     ? [...list].sort((a, b) => (a.releaseDate || '9999').localeCompare(b.releaseDate || '9999'))
     : [...list].sort(sorters[f.sort] || sorters.recent);
@@ -41,6 +45,7 @@ export function libraryView(status, selectedId) {
       <nav class="tabs" aria-label="Shelves">
         ${STATUSES.map((s) => `<a href="#/library/${s.id}" class="${s.id === status ? 'on' : ''}">${s.label} <span class="count">${counts[s.id]}</span></a>`).join('')}
         <a href="#/library/all" class="${status === 'all' ? 'on' : ''}">All</a>
+        <a href="#/library/favorites" class="${status === 'favorites' ? 'on' : ''}">${icons.heart.replace('fill="none"', 'fill="currentColor"')} Favorites <span class="count">${all.filter((b) => b.favorite).length}</span></a>
         ${isUnlocked() ? `<a href="#/library/private" class="${status === 'private' ? 'on' : ''}">${icons.moon} After Dark <span class="count">${all.filter((b) => b.private).length}</span></a>` : ''}
       </nav>
       <div class="search-wrap">${icons.search}<input class="input" type="search" placeholder="Filter by title, author, series, trope" value="${esc(f.q)}" data-change="lib-q" aria-label="Filter books"></div>
@@ -57,12 +62,13 @@ export function libraryView(status, selectedId) {
           ${usedTropes.map((t) => `<option ${f.trope === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
         </select>
       </div>
+      ${status === 'read' ? yearChips(readYears, f.year) : ''}
       ${status === 'upcoming' ? upcomingIntro(list.length) : ''}
       ${status === 'upcoming' && list.length
         ? `<div class="upcoming-list">${list.map((b) => upcomingCard(b, `${base}/${b.id}`, b.id === selectedId)).join('')}</div>`
         : list.length
         ? `<div class="book-grid">${list.map((b) => tile(b, `${base}/${b.id}`, metaFor(b)).replace('class="book-tile"', `class="book-tile ${b.id === selectedId ? 'selected' : ''}"`)).join('')}</div>`
-        : status === 'upcoming' ? '' : `<p class="empty small">No books match.</p>`}
+        : status === 'upcoming' ? '' : status === 'favorites' && !all.some((b) => b.favorite) ? `<p class="empty small">No favorites yet. Tap the heart on any book's page to add it here.</p>` : `<p class="empty small">No books match.</p>`}
     </div>
     <aside class="lib-detail" aria-label="Book details">
       ${selected ? bookDetail(selected, base) : ''}
@@ -70,7 +76,27 @@ export function libraryView(status, selectedId) {
   </div>`;
 }
 
+// Years with finished books, newest first, with counts; plus 'No date' for books without one.
+function yearsFinished(list) {
+  const count = {};
+  list.forEach((b) => { const y = b.dateFinished ? b.dateFinished.slice(0, 4) : 'none'; count[y] = (count[y] || 0) + 1; });
+  return Object.entries(count).sort(([a], [b]) => (a === 'none') - (b === 'none') || b.localeCompare(a));
+}
+
+function yearChips(years, current) {
+  if (!years.length) return '';
+  const chip = (v, label, n) => `<button class="chip year ${current === v ? 'on' : ''}" data-action="lib-year" data-v="${v}" aria-pressed="${current === v}">${label}${n != null ? ` <span class="count">${n}</span>` : ''}</button>`;
+  // Keep the chosen year visible even if other filters leave it with no books.
+  if (current !== 'any' && !years.some(([y]) => y === current)) years = [...years, [current, 0]];
+  return `<div class="year-chips" role="group" aria-label="Year finished">${chip('any', 'All years')}${years.map(([y, n]) => chip(y, y === 'none' ? 'No date' : y, n)).join('')}</div>`;
+}
+
 function metaFor(b) {
+  const meta = metaBody(b);
+  return b.favorite ? `<div class="tile-meta-row"><span class="fav-mark" aria-label="Favorite">${icons.heart.replace('fill="none"', 'fill="currentColor"')}</span>${meta}</div>` : meta;
+}
+
+function metaBody(b) {
   if (b.status === 'read' || b.status === 'dnf') return `<div class="tile-meta">${starsInline(b.rating) || spiceInline(b.spice)}</div>`;
   if (b.status === 'reading' && b.pages) return `<div class="progress"><i style="width:${Math.round((b.progress / b.pages) * 100)}%"></i></div>`;
   return `<div class="tile-meta">${spiceInline(b.spice)}</div>`;

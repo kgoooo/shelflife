@@ -923,3 +923,15 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px
 .chip.genre.on { background: var(--sand-dim); border-color: var(--sand); color: #ece2cc; }
 .chip .count { font-size: 11px; opacity: .65; }
 .series-add { align-self: flex-start; padding: 0 12px; color: var(--rose); }
+
+/* Favorites */
+.tabs svg { color: var(--rose); }
+.tile-meta-row { display: flex; align-items: center; gap: 6px; }
+.tile-meta-row > :last-child { flex: 1; min-width: 0; }
+.fav-mark { display: inline-flex; color: var(--rose); }
+.fav-mark svg { width: 12px; height: 12px; }
+
+/* Read shelf: year finished */
+.year-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.year-chips::-webkit-scrollbar { display: none; }
+.year-chips .chip { flex-shrink: 0; }

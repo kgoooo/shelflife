@@ -175,6 +175,7 @@ export function handleAction(e) {
     case 'retry-shelf': rerender(); break;
     case 'manual-add': manualAddSheet(el.dataset); break;
 
+    case 'lib-year': libFilters.year = v; rerender(); break;
     case 'pick-genre':
       pickFilters.genres = pickFilters.genres.includes(v) ? pickFilters.genres.filter((g) => g !== v) : [...pickFilters.genres, v];
       pickFilters.pickId = null; rerender(); break;
