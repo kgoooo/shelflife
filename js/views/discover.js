@@ -8,9 +8,10 @@ import { resultCache } from './add.js';
 export const pickFilters = { moods: [], genres: [], minSpice: 0, maxSpice: 5, maxPages: 0, pace: '', pickId: null };
 const cache = new Map(); // shelf id -> Promise<results>, for this session
 
+// Books you own are left out here: they have their own "Rediscover" row.
 export function matchingTbr() {
   const f = pickFilters;
-  return books().filter((b) => b.status === 'tbr'
+  return books().filter((b) => b.status === 'tbr' && !b.owned
     && (!f.genres.length || f.genres.some((g) => readingGenres(b).includes(g)))
     && (!f.moods.length || f.moods.some((m) => b.moods.includes(m)))
     && (b.spice == null || (b.spice >= f.minSpice && b.spice <= f.maxSpice))
@@ -227,14 +228,15 @@ function genreChips(tbr) {
 
 export function discoverView() {
   const all = books();
-  const tbr = all.filter((b) => b.status === 'tbr');
+  const tbr = all.filter((b) => b.status === 'tbr' && !b.owned);
   const f = pickFilters;
   const matches = matchingTbr();
-  const pick = f.pickId && all.find((b) => b.id === f.pickId);
+  const pick = f.pickId && all.find((b) => b.id === f.pickId && !b.owned);
   const taste = tasteProfile();
   const tropeShelves = taste.topTropes.slice(0, 3);
   const hasSeries = Object.keys(taste.series).length > 0;
   const dismissedCount = getState().dismissed.length;
+  const ownedUnread = all.filter((b) => b.status === 'tbr' && b.owned);
 
   const shelf = (id, title, sub = '') => `<section>
       <div class="section-head" style="display:block"><h2 class="h2">${title}</h2>${sub ? `<p class="small faint" style="margin:4px 0 0">${sub}</p>` : ''}</div>
@@ -281,8 +283,9 @@ export function discoverView() {
           <div class="row" style="margin-top:4px"><button class="btn btn-sm btn-light" style="padding:0 12px" data-action="status" data-id="${pick.id}" data-v="reading">Start reading</button><button class="btn btn-sm btn-ghost" style="padding:0 12px" data-action="pick-random">Another</button></div>
         </div>
       </div>` : ''}
-      ${!tbr.length ? '<p class="small faint" style="margin:0">Your to-read pile is empty. Add some books first.</p>' : ''}
+      ${!tbr.length ? `<p class="small faint" style="margin:0">${ownedUnread.length ? 'You own everything in your to-read pile. See the row below.' : 'Your to-read pile is empty. Add some books first.'}</p>` : ''}
     </section>
+    ${rediscoverRow(ownedUnread, taste)}
     ${shelf('picked', tropeShelves.length ? 'Picked for you' : 'Popular romance right now', tropeShelves.length ? 'From the tropes and moods you rate highest' : '')}
     ${hasSeries ? shelf('series', 'Next in your series') : ''}
     ${genreRows(taste).map(({ genre, mine }) => shelf(`genre:${genre}`,
@@ -294,6 +297,29 @@ export function discoverView() {
     <p class="tiny faint center">Suggestions come from what Open Library readers shelve most for your favourite tropes, plus Apple Books${googleKey() ? ' and Google Books' : ''} for your authors, ranked by the tropes and moods of books you've rated. Books already in your library are left out.
       ${dismissedCount ? `<button class="btn btn-sm btn-ghost" style="padding:0 8px" data-action="clear-dismissed">Show ${dismissedCount} hidden</button>` : ''}</p>
   </div>`;
+}
+
+// Unread books you already own: best match for your taste first, longest-waiting first on a tie.
+function rediscoverRow(list, taste) {
+  if (!list.length) return '';
+  const cap = (n) => Math.max(-3, Math.min(3, n || 0));
+  const ranked = list.map((b) => ({
+    b,
+    s: b.tropes.reduce((n, t) => n + cap(taste.tropes[t]), 0) + b.moods.reduce((n, m) => n + cap(taste.moods[m]) * 0.4, 0),
+    why: b.tropes.filter((t) => taste.tropes[t] > 0.25).sort((x, y) => taste.tropes[y] - taste.tropes[x]).slice(0, 2).join(' · '),
+  })).sort((x, y) => y.s - x.s || (x.b.dateAdded || '').localeCompare(y.b.dateAdded || ''));
+  return `<section>
+      <div class="section-head"><div><h2 class="h2">Rediscover what you own</h2><p class="small faint" style="margin:4px 0 0">Already yours, still unread</p></div>
+        <button class="btn btn-sm btn-ghost" style="padding:0 8px" data-action="see-owned">See all ${list.length}</button></div>
+      <div class="shelf">${ranked.slice(0, 16).map(({ b, why }) => `<div class="book-tile">
+        <a class="tile-link" href="#/book/${b.id}">
+          ${coverHTML(b)}
+          <div><div class="t">${esc(b.title)}</div><div class="a">${authorLine(b)}</div></div>
+        </a>
+        ${why ? `<div class="reason">${esc(why)}</div>` : ''}
+        <button class="btn btn-sm" style="padding:0 10px" data-action="status" data-id="${b.id}" data-v="reading">Start reading</button>
+      </div>`).join('')}</div>
+    </section>`;
 }
 
 function suggestionTile(r, { why } = {}) {

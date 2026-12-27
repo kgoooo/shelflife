@@ -108,6 +108,7 @@ export function newBook(fields = {}) {
     dateFinished: null,
     notes: '',
     favorite: false,
+    owned: false, // you have a copy
     private: false,
     suggested: null, // tags filled in automatically, so they can be undone
     ...fields,

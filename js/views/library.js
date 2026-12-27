@@ -5,7 +5,7 @@ import { tile, emptyLibrary } from './home.js';
 import { bookDetail } from './book.js';
 
 // Filters survive re-renders within the session.
-export const libFilters = { q: '', sort: 'recent', spice: 'any', trope: '', year: 'any' };
+export const libFilters = { q: '', sort: 'recent', spice: 'any', trope: '', year: 'any', owned: 'any' };
 
 const sorters = {
   recent: (a, b) => (b.dateFinished || b.dateStarted || b.dateAdded || '').localeCompare(a.dateFinished || a.dateStarted || a.dateAdded || ''),
@@ -32,6 +32,10 @@ export function libraryView(status, selectedId) {
   // Read shelf only: the year you finished each book ('none' = no finish date recorded).
   const readYears = status === 'read' ? yearsFinished(list) : [];
   if (status === 'read' && f.year !== 'any') list = list.filter((b) => (b.dateFinished ? b.dateFinished.slice(0, 4) : 'none') === f.year);
+  // To read shelf only: books you already have a copy of, or still need to get.
+  const ownedCount = list.filter((b) => b.owned).length;
+  const ownedRow = status === 'tbr' ? ownedChips(ownedCount, list.length - ownedCount, f.owned) : '';
+  if (status === 'tbr' && f.owned !== 'any') list = list.filter((b) => !!b.owned === (f.owned === 'yes'));
   list = status === 'upcoming'
     ? [...list].sort((a, b) => (a.releaseDate || '9999').localeCompare(b.releaseDate || '9999'))
     : [...list].sort(sorters[f.sort] || sorters.recent);
@@ -63,12 +67,13 @@ export function libraryView(status, selectedId) {
         </select>
       </div>
       ${status === 'read' ? yearChips(readYears, f.year) : ''}
+      ${ownedRow}
       ${status === 'upcoming' ? upcomingIntro(list.length) : ''}
       ${status === 'upcoming' && list.length
         ? `<div class="upcoming-list">${list.map((b) => upcomingCard(b, `${base}/${b.id}`, b.id === selectedId)).join('')}</div>`
         : list.length
         ? `<div class="book-grid">${list.map((b) => tile(b, `${base}/${b.id}`, metaFor(b)).replace('class="book-tile"', `class="book-tile ${b.id === selectedId ? 'selected' : ''}"`)).join('')}</div>`
-        : status === 'upcoming' ? '' : status === 'favorites' && !all.some((b) => b.favorite) ? `<p class="empty small">No favorites yet. Tap the heart on any book's page to add it here.</p>` : `<p class="empty small">No books match.</p>`}
+        : status === 'upcoming' ? '' : status === 'favorites' && !all.some((b) => b.favorite) ? `<p class="empty small">No favorites yet. Tap the heart on any book's page to add it here.</p>` : status === 'tbr' && f.owned === 'yes' && !ownedCount ? `<p class="empty small">No owned books here. Open a book and tick Owned to add it.</p>` : `<p class="empty small">No books match.</p>`}
     </div>
     <aside class="lib-detail" aria-label="Book details">
       ${selected ? bookDetail(selected, base) : ''}
@@ -83,6 +88,11 @@ function yearsFinished(list) {
   return Object.entries(count).sort(([a], [b]) => (a === 'none') - (b === 'none') || b.localeCompare(a));
 }
 
+function ownedChips(owned, not, current) {
+  const chip = (v, label, n) => `<button class="chip ${current === v ? 'on' : ''}" data-action="lib-owned" data-v="${v}" aria-pressed="${current === v}">${label}${n != null ? ` <span class="count">${n}</span>` : ''}</button>`;
+  return `<div class="year-chips" role="group" aria-label="Ownership">${chip('any', 'All')}${chip('yes', 'Owned', owned)}${chip('no', 'Not owned', not)}</div>`;
+}
+
 function yearChips(years, current) {
   if (!years.length) return '';
   const chip = (v, label, n) => `<button class="chip year ${current === v ? 'on' : ''}" data-action="lib-year" data-v="${v}" aria-pressed="${current === v}">${label}${n != null ? ` <span class="count">${n}</span>` : ''}</button>`;
@@ -93,7 +103,9 @@ function yearChips(years, current) {
 
 function metaFor(b) {
   const meta = metaBody(b);
-  return b.favorite ? `<div class="tile-meta-row"><span class="fav-mark" aria-label="Favorite">${icons.heart.replace('fill="none"', 'fill="currentColor"')}</span>${meta}</div>` : meta;
+  const marks = (b.favorite ? `<span class="fav-mark" role="img" aria-label="Favorite">${icons.heart.replace('fill="none"', 'fill="currentColor"')}</span>` : '')
+    + (b.owned ? `<span class="owned-mark" role="img" aria-label="Owned">${icons.check}</span>` : '');
+  return marks ? `<div class="tile-meta-row">${marks}${meta}</div>` : meta;
 }
 
 function metaBody(b) {

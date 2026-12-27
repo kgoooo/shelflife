@@ -98,6 +98,10 @@ export function bookDetail(b, backHref) {
       ${STATUSES.map((s) => `<button data-action="status" data-id="${b.id}" data-v="${s.id}" class="${b.status === s.id ? 'on' : ''}">${s.label}</button>`).join('')}
     </div>
 
+    <button class="owned-toggle ${b.owned ? 'on' : ''}" data-action="owned" data-id="${b.id}" role="checkbox" aria-checked="${!!b.owned}">
+      <span class="owned-box">${b.owned ? icons.check : ''}</span> Owned
+    </button>
+
     ${b.status === 'upcoming' ? `<section class="stack">
       ${countdownHTML(b, { big: true })}
       <label class="field">Release date<input class="input" type="date" value="${b.releaseDate || ''}" data-change="releaseDate" data-id="${b.id}"></label>

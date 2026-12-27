@@ -138,6 +138,7 @@ export function handleAction(e) {
     case 'rate': e.stopPropagation(); store.updateBook(id, { rating: b.rating === +v ? 0 : +v }); break;
     case 'spice': store.updateBook(id, { spice: b.spice === +v ? null : +v }); break;
     case 'pace': store.updateBook(id, { pace: b.pace === v ? null : v }); break;
+    case 'owned': store.updateBook(id, { owned: !b.owned }); break;
     case 'fav': store.updateBook(id, { favorite: !b.favorite }); break;
     case 'mood': store.updateBook(id, { moods: b.moods.includes(v) ? b.moods.filter((m) => m !== v) : [...b.moods, v] }); break;
     case 'toggle-desc': el.classList.toggle('open'); break;
@@ -175,6 +176,8 @@ export function handleAction(e) {
     case 'retry-shelf': rerender(); break;
     case 'manual-add': manualAddSheet(el.dataset); break;
 
+    case 'see-owned': libFilters.owned = 'yes'; location.hash = '#/library/tbr'; break;
+    case 'lib-owned': libFilters.owned = v; rerender(); break;
     case 'lib-year': libFilters.year = v; rerender(); break;
     case 'pick-genre':
       pickFilters.genres = pickFilters.genres.includes(v) ? pickFilters.genres.filter((g) => g !== v) : [...pickFilters.genres, v];
